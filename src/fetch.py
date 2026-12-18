@@ -12,6 +12,7 @@ import requests
 USER_AGENT = "FlyRankInternship-A9/1.0 (+https://github.com/ibrahim-warsame/flyrank-polite-scraper)"
 TIMEOUT_SECONDS = 10  # never wait forever
 MIN_DELAY_SECONDS = 0.5  # at least half a second between real requests
+RETRY_WAIT_SECONDS = 2  # pause before the single retry
 
 CACHE_DIR = Path(__file__).resolve().parent.parent / "cache"
 
@@ -71,16 +72,17 @@ class PoliteFetcher:
             self._log("CACHE HIT", url, len(html))
             return html
 
-        self._wait_turn()  # cached pages never touch the network, so they need no delay
         try:
-            response = self.session.get(url, timeout=TIMEOUT_SECONDS)
-        except requests.Timeout as exc:
-            raise FetchError(url, "timeout") from exc
-        except requests.RequestException as exc:
-            raise FetchError(url, f"network error ({exc.__class__.__name__})") from exc
-
-        if response.status_code != 200:  # only 200 means "here is your page"
-            raise FetchError(url, f"HTTP {response.status_code}", response.status_code)
+            response = self._request(url)
+        except FetchError as first:
+            # Retry once, and only for problems that might be gone a moment later:
+            # a timeout or a server error (5xx). A 404 will still be missing and a 403
+            # is the site saying no, so asking again would only make us a pest.
+            if not (first.reason == "timeout" or (first.status or 0) >= 500):
+                raise
+            self._log("RETRY", url, 0)
+            time.sleep(RETRY_WAIT_SECONDS)
+            response = self._request(url)
 
         response.encoding = "utf-8"  # the site is UTF-8; requests guesses ISO-8859-1 and breaks "£"
         html = response.text
@@ -88,6 +90,18 @@ class PoliteFetcher:
         self.fetched += 1
         self._log("FETCH", url, len(html))
         return html
+
+    def _request(self, url: str) -> requests.Response:
+        self._wait_turn()  # cached pages never touch the network, so they need no delay
+        try:
+            response = self.session.get(url, timeout=TIMEOUT_SECONDS)
+        except requests.Timeout as exc:
+            raise FetchError(url, "timeout") from exc
+        except requests.RequestException as exc:
+            raise FetchError(url, f"network error ({exc.__class__.__name__})") from exc
+        if response.status_code != 200:  # only 200 means "here is your page"
+            raise FetchError(url, f"HTTP {response.status_code}", response.status_code)
+        return response
 
     def fetched_at(self, url: str) -> str:
         """When the saved copy of `url` was downloaded (UTC, ISO 8601): the provenance timestamp."""
