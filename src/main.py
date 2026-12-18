@@ -3,10 +3,15 @@
 Run from the repo root:
     python src/main.py
 """
+from fetch import PoliteFetcher
+
+START_URL = "https://books.toscrape.com/index.html"
 
 
 def main() -> None:
-    print("Target: https://books.toscrape.com (first 3 catalogue pages). Nothing fetched yet.")
+    fetcher = PoliteFetcher()
+    fetcher.get(START_URL)
+    print(f"fetched={fetcher.fetched} cache_hits={fetcher.cache_hits}")
 
 
 if __name__ == "__main__":
