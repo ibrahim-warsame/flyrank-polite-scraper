@@ -1,0 +1,8 @@
+# Saved HTML pages: the development cache, rebuilt by any run
+cache/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
