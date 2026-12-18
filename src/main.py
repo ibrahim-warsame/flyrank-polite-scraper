@@ -3,8 +3,11 @@
 Run from the repo root:
     python src/main.py
 """
+import json
+import sys
+
 from fetch import PoliteFetcher
-from parse import parse_catalogue, unique
+from parse import parse_book, parse_catalogue, unique
 
 START_URL = "https://books.toscrape.com/index.html"
 MAX_CATALOGUE_PAGES = 3  # the agreed scope: first three catalogue pages only
@@ -27,9 +30,28 @@ def discover(fetcher: PoliteFetcher) -> list[tuple[str, str]]:
     return found
 
 
+def extract(fetcher: PoliteFetcher, found: list[tuple[str, str]]) -> list[dict]:
+    """Open every book page once and keep its raw record."""
+    seen: set[str] = set()
+    records = []
+    for book_url, source_page in found:
+        if book_url in seen:
+            continue
+        seen.add(book_url)
+        html = fetcher.get(book_url)
+        records.append(parse_book(html, book_url, source_page, fetcher.fetched_at(book_url)))
+    print(f"detail_pages={len(records)}")
+    return records
+
+
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # so "£" prints on Windows consoles too
     fetcher = PoliteFetcher()
-    discover(fetcher)
+    found = discover(fetcher)
+    records = extract(fetcher, found)
+    print(json.dumps(records[0], indent=2, ensure_ascii=False))
+    missing = [r["title"] for r in records if r["description"] is None]
+    print(f"books without a description: {missing}")
     print(f"fetched={fetcher.fetched} cache_hits={fetcher.cache_hits}")
 
 

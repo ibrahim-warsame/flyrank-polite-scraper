@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -87,6 +88,11 @@ class PoliteFetcher:
         self.fetched += 1
         self._log("FETCH", url, len(html))
         return html
+
+    def fetched_at(self, url: str) -> str:
+        """When the saved copy of `url` was downloaded (UTC, ISO 8601): the provenance timestamp."""
+        mtime = (self.cache_dir / cache_name(url)).stat().st_mtime
+        return datetime.fromtimestamp(mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def _log(self, kind: str, url: str, size: int) -> None:
         if self.verbose:
