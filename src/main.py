@@ -6,8 +6,10 @@ Run from the repo root:
 import json
 import sys
 
+from clean import normalize, validate
 from fetch import PoliteFetcher
 from parse import parse_book, parse_catalogue, unique
+from store import save_books, save_errors
 
 START_URL = "https://books.toscrape.com/index.html"
 MAX_CATALOGUE_PAGES = 3  # the agreed scope: first three catalogue pages only
@@ -49,9 +51,17 @@ def main() -> None:
     fetcher = PoliteFetcher()
     found = discover(fetcher)
     records = extract(fetcher, found)
-    print(json.dumps(records[0], indent=2, ensure_ascii=False))
-    missing = [r["title"] for r in records if r["description"] is None]
-    print(f"books without a description: {missing}")
+
+    good, errors = [], []
+    for raw in records:
+        book, reason = validate(normalize(raw))
+        if book:
+            good.append(book.model_dump())
+        else:
+            errors.append({"product_url": raw.get("product_url"), "reason": reason, "record": raw})
+    total = save_books(good)
+    save_errors(errors)
+    print(f"valid={len(good)} invalid={len(errors)} books.json={total} records")
     print(f"fetched={fetcher.fetched} cache_hits={fetcher.cache_hits}")
 
 
